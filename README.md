@@ -12,6 +12,10 @@ and sends it to a **virtual camera** that you select in the meeting app.
 real webcam ──> goku (gesture + person removal + effect) ──> OBS Virtual Camera ──> Zoom / Meet / Teams
 ```
 
+**Bonus: clones.** Cross two fingers of each hand in a "+" (the classic ninja
+clone hand sign) and two copies of you pop in beside you in a puff of smoke. Do
+it again to make them vanish.
+
 ## How it works
 
 1. **Gesture**: MediaPipe Hands and Face Mesh find your fingertips and your
@@ -38,6 +42,22 @@ files with `--sound-vanish` and `--sound-appear`, or mute with `--no-sound`.
 
 > The sound plays on your speakers, so others in the meeting hear it only if
 > your microphone picks it up. With headphones, only you hear it.
+
+### Clones
+
+1. **Sign**: both hands make the two-finger sign (index + middle up, ring and
+   pinky folded), and one pair crosses the other at roughly a right angle, like
+   a "+". Hold it for about 0.3 s.
+2. **Copies**: each clone replays your live picture a few frames later (about
+   0.13 s and 0.27 s), shifted to the side. They move like you but slightly out
+   of sync, so they look like separate people. You always stay in front.
+3. **Smoke**: the clones pop in and out at the thickest point of a procedural
+   smoke puff, with a "poof" sound.
+
+Clones work together with the teleport: vanish while your clones stay behind.
+Set the number with `--clones N` (`--clones 0` turns the feature off). Clones
+are placed where there is room, so if you sit near the edge of the picture
+they go on the other side.
 
 ## Setup (Windows)
 
@@ -87,7 +107,9 @@ Then, in your meeting app, go to video settings and choose
 | Action | What it does |
 |---|---|
 | ✌️ two fingers on forehead (hold ~0.3 s) | Teleport out / back in |
-| `space` | Toggle manually |
+| 🤞 both hands crossed in a "+" (hold ~0.3 s) | Summon / dismiss clones |
+| `space` | Teleport manually |
+| `c` | Toggle clones manually |
 | `b` | Capture a clean background (3 s countdown, step out of frame) |
 | `d` | Debug overlay: forehead target and fingertips |
 | `q` / `Esc` | Quit |
@@ -108,9 +130,11 @@ python -m goku --help
 --cooldown S      seconds between teleports (default 1.5)
 --radius R        forehead hit size in face widths (default 0.45)
 --background F    clean background file ('' to disable)
---no-sound        mute the teleport sound
+--clones N        clones for the clone sign, 0 to disable (default 2)
+--no-sound        mute all sound effects
 --sound-vanish F  your own WAV for vanishing
 --sound-appear F  your own WAV for reappearing
+--sound-poof F    your own WAV for the clone smoke
 --no-vcam         preview only, no virtual camera
 --no-preview      no preview window (still sends to the virtual camera)
 ```
@@ -125,6 +149,9 @@ python -m goku --help
 - **Gesture doesn't fire**: press `d` to see the forehead circle. Keep ring and
   pinky folded, keep index and middle together, and face the camera. Try
   `--radius 0.6`.
+- **Clone sign doesn't fire**: press `d`; the preview says *clone sign* when it
+  is recognized. Keep both hands in view, fold ring and pinky, and cross the
+  finger pairs clearly at a right angle.
 - **A faint outline of you stays visible**: capture a clean background with `b`.
 - **Laggy video**: try `--width 960 --height 540`.
 
@@ -142,12 +169,13 @@ goku/
   __main__.py     command line interface
   app.py          main loop
   camera.py       webcam capture
-  gesture.py      two-fingers-on-forehead detection
+  gesture.py      teleport and clone sign detection
   state.py        debounce / cooldown / toggle logic
   segmentation.py person mask
   background.py   self-learning background plate
   effects.py      compositing and the teleport animation
-  sound.py        synthesized teleport sounds
+  clones.py       delayed copies of you and the smoke puff
+  sound.py        synthesized teleport and poof sounds
   hud.py          preview-only overlay
   output.py       virtual camera output
 tests/            unit tests and a headless end-to-end test
