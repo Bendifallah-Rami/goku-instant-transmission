@@ -25,6 +25,9 @@ def parse_args(argv=None):
                    help="forehead hit radius in face widths (default: %(default)s)")
     p.add_argument("--background", default=d.background_path,
                    help="file for the saved clean background, '' to disable (default: %(default)s)")
+    p.add_argument("--no-sound", action="store_true", help="mute the teleport sound")
+    p.add_argument("--sound-vanish", default="", help="your own WAV file for vanishing")
+    p.add_argument("--sound-appear", default="", help="your own WAV file for reappearing")
     p.add_argument("--no-vcam", action="store_true", help="preview only, do not start the virtual camera")
     p.add_argument("--no-preview", action="store_true", help="do not open the preview window")
     return p.parse_args(argv)
@@ -41,6 +44,9 @@ def config_from_args(args):
         cooldown_s=args.cooldown,
         forehead_radius=args.radius,
         background_path=args.background,
+        sound=not args.no_sound,
+        sound_vanish=args.sound_vanish,
+        sound_appear=args.sound_appear,
         virtual_cam=not args.no_vcam,
         preview=not args.no_preview,
     )

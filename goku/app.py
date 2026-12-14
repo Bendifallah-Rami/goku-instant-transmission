@@ -11,6 +11,7 @@ from .gesture import GestureDetector
 from .hud import draw_debug, draw_hud
 from .output import VirtualCamera
 from .segmentation import PersonSegmenter
+from .sound import SoundPlayer
 from .state import TeleportState
 
 DETECT_WIDTH = 640  # run hand/face models on a smaller frame for speed
@@ -33,13 +34,18 @@ class App:
                 self._fps = 0.9 * self._fps + 0.1 * (1.0 / dt)
         self._last_t = now
 
-    def _handle_key(self, key, now, state, effect):
+    @staticmethod
+    def _teleport(now, state, effect, sound):
+        effect.trigger(now, vanishing=state.invisible)
+        sound.play(vanish=state.invisible)
+
+    def _handle_key(self, key, now, state, effect, sound):
         """Return False to quit."""
         if key in (ord("q"), 27):
             return False
         if key == ord(" "):
             state.toggle()
-            effect.trigger(now, vanishing=state.invisible)
+            self._teleport(now, state, effect, sound)
         elif key == ord("d"):
             self.show_debug = not self.show_debug
         elif key == ord("b"):
@@ -54,6 +60,7 @@ class App:
         background = BackgroundModel(cfg.background_learn_rate)
         state = TeleportState(cfg.hold_frames, cfg.cooldown_s)
         effect = TeleportEffect(cfg.effect_duration_s)
+        sound = SoundPlayer(cfg.sound, cfg.sound_vanish or None, cfg.sound_appear or None)
         vcam = VirtualCamera(camera.width, camera.height, int(round(camera.fps)), cfg.virtual_cam)
 
         print(f"Camera: {camera.width}x{camera.height} @ {camera.fps:.0f} fps")
@@ -76,7 +83,7 @@ class App:
 
                 small = cv2.resize(frame, (DETECT_WIDTH, int(frame.shape[0] * DETECT_WIDTH / frame.shape[1])))
                 if state.update(detector.detect(small)):
-                    effect.trigger(now, vanishing=state.invisible)
+                    self._teleport(now, state, effect, sound)
                     print("Instant Transmission!", "Gone." if state.invisible else "Back.")
 
                 mask = segmenter.mask(small, (frame.shape[1], frame.shape[0]))
@@ -106,7 +113,7 @@ class App:
                     if self.show_debug:
                         draw_debug(view, detector.debug)
                     cv2.imshow(WINDOW, view)
-                    if not self._handle_key(cv2.waitKey(1) & 0xFF, now, state, effect):
+                    if not self._handle_key(cv2.waitKey(1) & 0xFF, now, state, effect, sound):
                         break
                     if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
                         break  # window closed with the X button

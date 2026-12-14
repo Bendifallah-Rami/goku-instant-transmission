@@ -28,7 +28,12 @@ class Config:
     background_path: str = "background.png"
 
     # Teleport animation length in seconds.
-    effect_duration_s: float = 0.6
+    effect_duration_s: float = 0.5
+
+    # Sound: synthesized by default, or your own WAV files.
+    sound: bool = True
+    sound_vanish: str = ""
+    sound_appear: str = ""
 
     # Output
     virtual_cam: bool = True
