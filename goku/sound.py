@@ -52,23 +52,28 @@ def _place(buf, clip, start_s):
 def synth_teleport(vanish=True, seed=7):
     """Return a mono float32 array in [-1, 1] for the vanish or appear sound."""
     rng = np.random.default_rng(seed)
-    total = 0.55
+    total = 0.75
     buf = np.zeros(int(total * RATE))
 
+    # Timings match goku.effects with the default 0.5 s animation:
+    # vanish squeezes you into the beam at ~0.15-0.33 s, flash at ~0.33 s;
+    # appear flashes at ~0.17 s and expands you back by ~0.33 s.
     if vanish:
-        # Rising "zhhwip" as you are pulled away.
-        zip_ = _sweep(0.14, 260, 2600) * _env(int(0.14 * RATE), 0.01, 0.06)
-        _place(buf, 0.55 * zip_, 0.0)
-        _place(buf, 1.6 * _whoosh(0.30, rng) * _env(int(0.30 * RATE), 0.02, 0.08), 0.0)
-        ting_at = 0.11
+        # Low hum while the aura charges, then a rising "zhhwip" into the beam.
+        hum = _sweep(0.18, 110, 180, (1.0, 0.5)) * _env(int(0.18 * RATE), 0.04, 0.12)
+        _place(buf, 0.25 * hum, 0.0)
+        zip_ = _sweep(0.16, 260, 2600) * _env(int(0.16 * RATE), 0.08, 0.05)
+        _place(buf, 0.55 * zip_, 0.17)
+        _place(buf, 1.6 * _whoosh(0.30, rng) * _env(int(0.30 * RATE), 0.08, 0.06), 0.15)
+        ting_at = 0.32
     else:
-        # Falling "vwoomp" as you arrive.
+        # Bright "ting" from the beam, then a falling "vwoomp" as you arrive.
         zip_ = _sweep(0.16, 2400, 240) * _env(int(0.16 * RATE), 0.005, 0.08)
-        _place(buf, 0.55 * zip_, 0.03)
-        _place(buf, 1.6 * _whoosh(0.30, rng) * _env(int(0.30 * RATE), 0.005, 0.07), 0.0)
+        _place(buf, 0.55 * zip_, 0.16)
+        _place(buf, 1.6 * _whoosh(0.30, rng) * _env(int(0.30 * RATE), 0.005, 0.07), 0.14)
         thump = _sweep(0.12, 140, 55, (1.0,)) * _env(int(0.12 * RATE), 0.003, 0.04)
-        _place(buf, 0.6 * thump, 0.05)
-        ting_at = 0.0
+        _place(buf, 0.6 * thump, 0.22)
+        ting_at = 0.15
 
     # Metallic shimmer: a few inharmonic partials ringing out.
     n = int(0.4 * RATE)
