@@ -57,6 +57,8 @@ class App:
         vcam = VirtualCamera(camera.width, camera.height, int(round(camera.fps)), cfg.virtual_cam)
 
         print(f"Camera: {camera.width}x{camera.height} @ {camera.fps:.0f} fps")
+        if cfg.background_path and background.load(cfg.background_path, (camera.height, camera.width)):
+            print(f"Loaded saved background from {cfg.background_path}")
         if vcam.device:
             print(f"Virtual camera: {vcam.device}  <- select it in Zoom/Meet/Teams")
         elif cfg.virtual_cam:
@@ -84,7 +86,9 @@ class App:
                     if remaining <= 0:
                         background.capture(frame)
                         self.capture_at = None
-                        print("Clean background captured.")
+                        if cfg.background_path:
+                            background.save(cfg.background_path)
+                        print("Clean background captured and saved.")
                     else:
                         message = f"Step out of frame... {remaining:.0f}"
                 else:

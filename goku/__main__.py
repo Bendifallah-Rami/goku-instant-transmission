@@ -23,6 +23,8 @@ def parse_args(argv=None):
                    help="seconds between teleports (default: %(default)s)")
     p.add_argument("--radius", type=float, default=d.forehead_radius,
                    help="forehead hit radius in face widths (default: %(default)s)")
+    p.add_argument("--background", default=d.background_path,
+                   help="file for the saved clean background, '' to disable (default: %(default)s)")
     p.add_argument("--no-vcam", action="store_true", help="preview only, do not start the virtual camera")
     p.add_argument("--no-preview", action="store_true", help="do not open the preview window")
     return p.parse_args(argv)
@@ -38,6 +40,7 @@ def config_from_args(args):
         hold_frames=args.hold,
         cooldown_s=args.cooldown,
         forehead_radius=args.radius,
+        background_path=args.background,
         virtual_cam=not args.no_vcam,
         preview=not args.no_preview,
     )
