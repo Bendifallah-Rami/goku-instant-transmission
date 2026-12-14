@@ -2,7 +2,7 @@
 
 The sounds are synthesized from scratch (sine sweeps, filtered noise and a
 metallic shimmer), so no audio files are shipped. You can also point the app
-at your own WAV files with --sound-vanish / --sound-appear.
+at your own WAV files with --sound-vanish / --sound-appear / --sound-poof.
 """
 
 import os
@@ -85,6 +85,22 @@ def synth_teleport(vanish=True, seed=7):
     return (buf / peak * 0.85).astype(np.float32) if peak > 0 else buf.astype(np.float32)
 
 
+def synth_poof(seed=11):
+    """A soft "poof": a burst of breathy noise over a low thump.
+
+    Two puffs a few milliseconds apart, one per clone, so it sounds fuller.
+    """
+    rng = np.random.default_rng(seed)
+    buf = np.zeros(int(0.6 * RATE))
+    for start, gain in ((0.0, 1.0), (0.045, 0.8)):
+        breath = _whoosh(0.35, rng, brightness=0.08) * _env(int(0.35 * RATE), 0.004, 0.07)
+        thump = _sweep(0.18, 120, 45, (1.0, 0.3)) * _env(int(0.18 * RATE), 0.002, 0.05)
+        _place(buf, gain * 2.2 * breath, start)
+        _place(buf, gain * 0.7 * thump, start)
+    peak = np.abs(buf).max()
+    return (buf / peak * 0.85).astype(np.float32)
+
+
 def write_wav(path, samples):
     pcm = (np.clip(samples, -1, 1) * 32767).astype("<i2")
     with wave.open(path, "wb") as w:
@@ -97,27 +113,41 @@ def write_wav(path, samples):
 class SoundPlayer:
     """Plays the teleport sounds without blocking the video loop."""
 
-    def __init__(self, enabled=True, vanish_path=None, appear_path=None):
+    def __init__(self, enabled=True, vanish_path=None, appear_path=None, poof_path=None):
         self.enabled = enabled and sys.platform == "win32"
         self.paths = {}
         if not self.enabled:
             return
         cache = os.path.join(tempfile.gettempdir(), "goku-instant-transmission")
         os.makedirs(cache, exist_ok=True)
-        for key, custom in (("vanish", vanish_path), ("appear", appear_path)):
-            if custom:
-                self.paths[key] = custom
+        synths = {
+            "vanish": lambda: synth_teleport(vanish=True),
+            "appear": lambda: synth_teleport(vanish=False),
+            "poof": synth_poof,
+        }
+        custom = {"vanish": vanish_path, "appear": appear_path, "poof": poof_path}
+        for key, make in synths.items():
+            if custom[key]:
+                self.paths[key] = custom[key]
             else:
                 path = os.path.join(cache, f"{key}.wav")
-                write_wav(path, synth_teleport(vanish=(key == "vanish")))
+                write_wav(path, make())
                 self.paths[key] = path
 
-    def play(self, vanish):
+    def _play(self, key):
         if not self.enabled:
             return
         import winsound
 
         winsound.PlaySound(
-            self.paths["vanish" if vanish else "appear"],
+            self.paths[key],
             winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT,
         )
+
+    def play(self, vanish):
+        """Teleport sound."""
+        self._play("vanish" if vanish else "appear")
+
+    def poof(self):
+        """Clone smoke sound."""
+        self._play("poof")
