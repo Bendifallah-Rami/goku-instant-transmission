@@ -11,6 +11,7 @@ import mediapipe as mp
 
 # MediaPipe hand landmark indices
 WRIST = 0
+INDEX_MCP, MIDDLE_MCP = 5, 9
 INDEX_PIP, INDEX_TIP = 6, 8
 MIDDLE_PIP, MIDDLE_TIP = 10, 12
 RING_PIP, RING_TIP = 14, 16
@@ -50,6 +51,55 @@ def fingers_on_forehead(hand, forehead, face_width, radius=0.45):
 
 def is_instant_transmission(hand, forehead, face_width, radius=0.45):
     return is_two_finger_sign(hand) and fingers_on_forehead(hand, forehead, face_width, radius)
+
+
+def finger_axis(hand):
+    """Segment from the knuckles to the tips of the index + middle pair."""
+    base = ((hand[INDEX_MCP][0] + hand[MIDDLE_MCP][0]) / 2, (hand[INDEX_MCP][1] + hand[MIDDLE_MCP][1]) / 2)
+    tip = ((hand[INDEX_TIP][0] + hand[MIDDLE_TIP][0]) / 2, (hand[INDEX_TIP][1] + hand[MIDDLE_TIP][1]) / 2)
+    return base, tip
+
+
+def _point_segment_dist(p, a, b):
+    ax, ay = b[0] - a[0], b[1] - a[1]
+    length2 = ax * ax + ay * ay
+    if length2 == 0:
+        return dist(p, a)
+    t = max(0.0, min(1.0, ((p[0] - a[0]) * ax + (p[1] - a[1]) * ay) / length2))
+    return dist(p, (a[0] + t * ax, a[1] + t * ay))
+
+
+def _cross(o, a, b):
+    return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+
+def segment_distance(a1, a2, b1, b2):
+    """Shortest distance between segments a1-a2 and b1-b2 (0 if they cross)."""
+    d1, d2 = _cross(b1, b2, a1), _cross(b1, b2, a2)
+    d3, d4 = _cross(a1, a2, b1), _cross(a1, a2, b2)
+    if d1 * d2 < 0 and d3 * d4 < 0:
+        return 0.0
+    return min(_point_segment_dist(a1, b1, b2), _point_segment_dist(a2, b1, b2),
+               _point_segment_dist(b1, a1, a2), _point_segment_dist(b2, a1, a2))
+
+
+def is_clone_sign(hand_a, hand_b, max_cos=0.6, touch=0.35):
+    """Both hands make the two-finger sign and the finger pairs cross in a "+".
+
+    max_cos: the pairs must be at least ~53 degrees apart (cos <= 0.6).
+    touch:   the pairs must come within this fraction of a finger length.
+    """
+    if not (is_two_finger_sign(hand_a) and is_two_finger_sign(hand_b)):
+        return False
+    a1, a2 = finger_axis(hand_a)
+    b1, b2 = finger_axis(hand_b)
+    la, lb = dist(a1, a2), dist(b1, b2)
+    if la == 0 or lb == 0:
+        return False
+    cos = abs((a2[0] - a1[0]) * (b2[0] - b1[0]) + (a2[1] - a1[1]) * (b2[1] - b1[1])) / (la * lb)
+    if cos > max_cos:
+        return False
+    return segment_distance(a1, a2, b1, b2) < touch * (la + lb) / 2
 
 
 class GestureDetector:
