@@ -82,7 +82,8 @@ class App:
                 self._tick_fps(now)
 
                 small = cv2.resize(frame, (DETECT_WIDTH, int(frame.shape[0] * DETECT_WIDTH / frame.shape[1])))
-                if state.update(detector.detect(small)):
+                gestures = detector.detect(small)
+                if state.update(gestures.teleport):
                     self._teleport(now, state, effect, sound)
                     print("Instant Transmission!", "Gone." if state.invisible else "Back.")
 

@@ -5,6 +5,7 @@ tested without a camera; `GestureDetector` feeds them MediaPipe landmarks.
 """
 
 import math
+from typing import NamedTuple
 
 import cv2
 import mediapipe as mp
@@ -102,6 +103,11 @@ def is_clone_sign(hand_a, hand_b, max_cos=0.6, touch=0.35):
     return segment_distance(a1, a2, b1, b2) < touch * (la + lb) / 2
 
 
+class Gestures(NamedTuple):
+    teleport: bool = False  # two fingers on the forehead
+    clone: bool = False  # both hands crossed in the clone sign
+
+
 class GestureDetector:
     """Runs MediaPipe Hands + Face Mesh on a frame and reports the pose."""
 
@@ -127,7 +133,7 @@ class GestureDetector:
         return [(p.x * w, p.y * h) for p in landmarks.landmark]
 
     def detect(self, frame_bgr):
-        """Return True if the Instant Transmission pose is visible in this frame."""
+        """Return which gestures are visible in this frame as a `Gestures` tuple."""
         h, w = frame_bgr.shape[:2]
         rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
         rgb.flags.writeable = False
@@ -143,19 +149,27 @@ class GestureDetector:
             if self._face_age > self.FACE_MEMORY_FRAMES:
                 self._last_face = None
 
-        self.debug = {"forehead": None, "hands": [], "hit": False, "width": w, "height": h}
-        if self._last_face is None or not hand_res.multi_hand_landmarks:
-            return False
+        self.debug = {"forehead": None, "hands": [], "hit": False, "clone": False,
+                      "width": w, "height": h}
+        if not hand_res.multi_hand_landmarks:
+            return Gestures()
+        hands = [self._to_px(lms, w, h) for lms in hand_res.multi_hand_landmarks]
+        self.debug["hands"] = hands
 
+        # The two-handed clone sign wins, so it never also fires a teleport.
+        if len(hands) == 2 and is_clone_sign(hands[0], hands[1]):
+            self.debug["clone"] = True
+            return Gestures(clone=True)
+
+        if self._last_face is None:
+            return Gestures()
         forehead, face_width = self._last_face
         self.debug["forehead"] = (forehead, face_width * self.radius)
-        for hand_lms in hand_res.multi_hand_landmarks:
-            hand = self._to_px(hand_lms, w, h)
-            self.debug["hands"].append(hand)
+        for hand in hands:
             if is_instant_transmission(hand, forehead, face_width, self.radius):
                 self.debug["hit"] = True
-                return True
-        return False
+                return Gestures(teleport=True)
+        return Gestures()
 
     def close(self):
         self._hands.close()
