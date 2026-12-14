@@ -93,7 +93,7 @@ class GestureDetector:
             if self._face_age > self.FACE_MEMORY_FRAMES:
                 self._last_face = None
 
-        self.debug = {"forehead": None, "hands": [], "hit": False}
+        self.debug = {"forehead": None, "hands": [], "hit": False, "width": w, "height": h}
         if self._last_face is None or not hand_res.multi_hand_landmarks:
             return False
 
