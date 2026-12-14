@@ -1,0 +1,118 @@
+"""Teleport sound effects.
+
+The sounds are synthesized from scratch (sine sweeps, filtered noise and a
+metallic shimmer), so no audio files are shipped. You can also point the app
+at your own WAV files with --sound-vanish / --sound-appear.
+"""
+
+import os
+import sys
+import tempfile
+import wave
+
+import numpy as np
+
+RATE = 44100
+
+
+def _env(n, attack, decay):
+    """Fast-attack exponential-decay envelope, times in seconds."""
+    t = np.arange(n) / RATE
+    a = np.clip(t / max(attack, 1e-4), 0, 1)
+    return a * np.exp(-np.maximum(t - attack, 0) / decay)
+
+
+def _sweep(duration, f0, f1, harmonics=(1.0, 0.35, 0.15)):
+    """Exponential frequency sweep from f0 to f1 Hz."""
+    n = int(duration * RATE)
+    t = np.arange(n) / RATE
+    freq = f0 * (f1 / f0) ** (t / duration)
+    phase = 2 * np.pi * np.cumsum(freq) / RATE
+    return sum(a * np.sin(phase * (i + 1)) for i, a in enumerate(harmonics))
+
+
+def _whoosh(duration, rng, brightness=0.15):
+    """Band-limited noise: white noise through two one-pole filters."""
+    n = int(duration * RATE)
+    noise = rng.standard_normal(n)
+    lp = np.empty(n)
+    acc = 0.0
+    for i in range(n):  # tiny loop, runs once at startup
+        acc += brightness * (noise[i] - acc)
+        lp[i] = acc
+    return lp - np.convolve(lp, np.ones(64) / 64, mode="same")  # remove rumble
+
+
+def _place(buf, clip, start_s):
+    i = int(start_s * RATE)
+    end = min(len(buf), i + len(clip))
+    buf[i:end] += clip[: end - i]
+
+
+def synth_teleport(vanish=True, seed=7):
+    """Return a mono float32 array in [-1, 1] for the vanish or appear sound."""
+    rng = np.random.default_rng(seed)
+    total = 0.55
+    buf = np.zeros(int(total * RATE))
+
+    if vanish:
+        # Rising "zhhwip" as you are pulled away.
+        zip_ = _sweep(0.14, 260, 2600) * _env(int(0.14 * RATE), 0.01, 0.06)
+        _place(buf, 0.55 * zip_, 0.0)
+        _place(buf, 1.6 * _whoosh(0.30, rng) * _env(int(0.30 * RATE), 0.02, 0.08), 0.0)
+        ting_at = 0.11
+    else:
+        # Falling "vwoomp" as you arrive.
+        zip_ = _sweep(0.16, 2400, 240) * _env(int(0.16 * RATE), 0.005, 0.08)
+        _place(buf, 0.55 * zip_, 0.03)
+        _place(buf, 1.6 * _whoosh(0.30, rng) * _env(int(0.30 * RATE), 0.005, 0.07), 0.0)
+        thump = _sweep(0.12, 140, 55, (1.0,)) * _env(int(0.12 * RATE), 0.003, 0.04)
+        _place(buf, 0.6 * thump, 0.05)
+        ting_at = 0.0
+
+    # Metallic shimmer: a few inharmonic partials ringing out.
+    n = int(0.4 * RATE)
+    t = np.arange(n) / RATE
+    ting = sum(a * np.sin(2 * np.pi * f * t) for f, a in ((3150, 1.0), (4730, 0.6), (6390, 0.35)))
+    _place(buf, 0.18 * ting * _env(n, 0.002, 0.07), ting_at)
+
+    peak = np.abs(buf).max()
+    return (buf / peak * 0.85).astype(np.float32) if peak > 0 else buf.astype(np.float32)
+
+
+def write_wav(path, samples):
+    pcm = (np.clip(samples, -1, 1) * 32767).astype("<i2")
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(pcm.tobytes())
+
+
+class SoundPlayer:
+    """Plays the teleport sounds without blocking the video loop."""
+
+    def __init__(self, enabled=True, vanish_path=None, appear_path=None):
+        self.enabled = enabled and sys.platform == "win32"
+        self.paths = {}
+        if not self.enabled:
+            return
+        cache = os.path.join(tempfile.gettempdir(), "goku-instant-transmission")
+        os.makedirs(cache, exist_ok=True)
+        for key, custom in (("vanish", vanish_path), ("appear", appear_path)):
+            if custom:
+                self.paths[key] = custom
+            else:
+                path = os.path.join(cache, f"{key}.wav")
+                write_wav(path, synth_teleport(vanish=(key == "vanish")))
+                self.paths[key] = path
+
+    def play(self, vanish):
+        if not self.enabled:
+            return
+        import winsound
+
+        winsound.PlaySound(
+            self.paths["vanish" if vanish else "appear"],
+            winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT,
+        )
