@@ -20,8 +20,24 @@ real webcam ──> goku (gesture + person removal + effect) ──> OBS Virtual
 2. **Background plate**: while you are visible, the app keeps learning what
    your room looks like behind you from every pixel you are not covering.
 3. **Vanish**: MediaPipe Selfie Segmentation finds you in each frame, and those
-   pixels are replaced with the background plate, with a short flicker, glitch
-   and flash effect. The camera keeps running, so the room stays live.
+   pixels are replaced with the background plate. The camera keeps running, so
+   the room stays live.
+
+### The teleport effect
+
+Half a second, in four beats (reappearing plays it in reverse):
+
+1. **Flicker**: you strobe while a blue-white energy aura builds around you.
+2. **Squeeze**: you are pinched sideways into a thin glowing sliver.
+3. **Beam**: a vertical streak of light flashes where you stood.
+4. **Ripple**: the air shimmers in the empty spot, then settles.
+
+Each teleport plays a sound effect timed to the flash. The sounds are
+synthesized by the app (no audio files included). To use your own, pass WAV
+files with `--sound-vanish` and `--sound-appear`, or mute with `--no-sound`.
+
+> The sound plays on your speakers, so others in the meeting hear it only if
+> your microphone picks it up. With headphones, only you hear it.
 
 ## Setup (Windows)
 
@@ -92,6 +108,9 @@ python -m goku --help
 --cooldown S      seconds between teleports (default 1.5)
 --radius R        forehead hit size in face widths (default 0.45)
 --background F    clean background file ('' to disable)
+--no-sound        mute the teleport sound
+--sound-vanish F  your own WAV for vanishing
+--sound-appear F  your own WAV for reappearing
 --no-vcam         preview only, no virtual camera
 --no-preview      no preview window (still sends to the virtual camera)
 ```
@@ -128,6 +147,7 @@ goku/
   segmentation.py person mask
   background.py   self-learning background plate
   effects.py      compositing and the teleport animation
+  sound.py        synthesized teleport sounds
   hud.py          preview-only overlay
   output.py       virtual camera output
 tests/            unit tests and a headless end-to-end test
