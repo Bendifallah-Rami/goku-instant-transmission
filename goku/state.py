@@ -22,6 +22,11 @@ class TeleportState:
         self._last_toggle = -1e9
 
     @property
+    def on(self):
+        """Generic name for the toggled state (used for clones)."""
+        return self.invisible
+
+    @property
     def progress(self):
         """How close the current hold is to firing, from 0 to 1."""
         return min(1.0, self._streak / self.hold_frames) if self._armed else 0.0

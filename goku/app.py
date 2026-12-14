@@ -6,6 +6,7 @@ import cv2
 
 from .background import BackgroundModel
 from .camera import Camera
+from .clones import CloneEffect
 from .effects import TeleportEffect
 from .gesture import GestureDetector
 from .hud import draw_debug, draw_hud
@@ -24,6 +25,7 @@ class App:
         self.cfg = config
         self.show_debug = False
         self.capture_at = None  # time at which to grab a clean background plate
+        self._clone_key = False  # 'c' pressed; handled once the mask is ready
         self._fps = 0.0
         self._last_t = None
 
@@ -39,6 +41,13 @@ class App:
         effect.trigger(now, vanishing=state.invisible)
         sound.play(vanish=state.invisible)
 
+    def _toggle_clones(self, now, clone_state, clones, mask, sound, by_gesture=False):
+        if not by_gesture:
+            clone_state.toggle()
+        clones.trigger(now, summon=clone_state.on, mask=mask)
+        sound.poof()
+        print("Clones!", "Summoned." if clone_state.on else "Dismissed.")
+
     def _handle_key(self, key, now, state, effect, sound):
         """Return False to quit."""
         if key in (ord("q"), 27):
@@ -50,6 +59,8 @@ class App:
             self.show_debug = not self.show_debug
         elif key == ord("b"):
             self.capture_at = now + CAPTURE_COUNTDOWN_S
+        elif key == ord("c") and self.cfg.clone_count > 0:
+            self._clone_key = True
         return True
 
     def run(self):
@@ -60,7 +71,10 @@ class App:
         background = BackgroundModel(cfg.background_learn_rate)
         state = TeleportState(cfg.hold_frames, cfg.cooldown_s)
         effect = TeleportEffect(cfg.effect_duration_s)
-        sound = SoundPlayer(cfg.sound, cfg.sound_vanish or None, cfg.sound_appear or None)
+        clone_state = TeleportState(cfg.hold_frames, cfg.cooldown_s)
+        clones = CloneEffect(max(1, cfg.clone_count), cfg.clone_spacing, cfg.clone_lag_frames)
+        sound = SoundPlayer(cfg.sound, cfg.sound_vanish or None, cfg.sound_appear or None,
+                            cfg.sound_poof or None)
         vcam = VirtualCamera(camera.width, camera.height, int(round(camera.fps)), cfg.virtual_cam)
 
         print(f"Camera: {camera.width}x{camera.height} @ {camera.fps:.0f} fps")
@@ -70,7 +84,10 @@ class App:
             print(f"Virtual camera: {vcam.device}  <- select it in Zoom/Meet/Teams")
         elif cfg.virtual_cam:
             print(f"Virtual camera unavailable: {vcam.error}")
-        print("Put two fingers on your forehead to teleport. Press q in the preview to quit.")
+        print("Put two fingers on your forehead to teleport.")
+        if cfg.clone_count:
+            print(f"Cross two fingers of each hand in a '+' to summon {cfg.clone_count} clones.")
+        print("Press q in the preview to quit.")
 
         try:
             while True:
@@ -102,15 +119,30 @@ class App:
                 else:
                     background.update(frame, mask)
 
-                if state.invisible or effect.active(now):
+                if cfg.clone_count:
+                    clones.push(frame, mask)
+                    if clone_state.update(gestures.clone):
+                        self._toggle_clones(now, clone_state, clones, mask, sound, by_gesture=True)
+                    elif self._clone_key:
+                        self._toggle_clones(now, clone_state, clones, mask, sound)
+                self._clone_key = False
+
+                teleporting = effect.active(now)
+                if state.invisible or teleporting:
                     out = effect.render(frame, background.filled_plate(), mask, now, state.invisible)
                 else:
                     out = frame
+                if cfg.clone_count and clones.active(now):
+                    person_on_top = not state.invisible and not teleporting
+                    out = clones.render(out, frame, mask, now, person_on_top)
 
                 vcam.send(out)
                 if cfg.preview:
                     view = draw_hud(out, state.invisible, state.progress, background.coverage(),
-                                    self._fps, vcam.device is not None, message)
+                                    self._fps, vcam.device is not None, message,
+                                    clones_on=clone_state.on and cfg.clone_count > 0,
+                                    clone_count=cfg.clone_count,
+                                    clone_progress=clone_state.progress if cfg.clone_count else 0.0)
                     if self.show_debug:
                         draw_debug(view, detector.debug)
                     cv2.imshow(WINDOW, view)
