@@ -79,7 +79,7 @@ class App:
                     effect.trigger(now, vanishing=state.invisible)
                     print("Instant Transmission!", "Gone." if state.invisible else "Back.")
 
-                mask = segmenter.mask(frame)
+                mask = segmenter.mask(small, (frame.shape[1], frame.shape[0]))
                 message = None
                 if self.capture_at is not None:
                     remaining = self.capture_at - now

@@ -27,13 +27,12 @@ class BackgroundModel:
     def update(self, frame, person_mask):
         """Learn from pixels where nobody is standing."""
         self._ensure(frame)
-        visible = 1.0 - person_mask
+        visible = (person_mask < 0.1).astype(np.uint8)
         # Pixels seen for the first time are copied straight in.
-        fresh = (self.known < 0.5) & (visible > 0.9)
-        self.plate[fresh] = frame[fresh]
-        alpha = (self.learn_rate * visible)[..., None]
-        self.plate += alpha * (frame.astype(np.float32) - self.plate)
-        np.maximum(self.known, (visible > 0.9).astype(np.float32), out=self.known)
+        fresh = visible & (self.known < 0.5)
+        np.copyto(self.plate, frame, where=fresh.astype(bool)[..., None], casting="unsafe")
+        cv2.accumulateWeighted(frame, self.plate, self.learn_rate, mask=visible)
+        cv2.max(self.known, visible.astype(np.float32), dst=self.known)
 
     def capture(self, frame):
         """Take the whole frame as a clean plate (you must be out of frame)."""

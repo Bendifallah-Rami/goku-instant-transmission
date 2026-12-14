@@ -11,11 +11,10 @@ def composite(frame, plate, person_mask, person_alpha):
 
     person_alpha = 1 shows you normally, 0 removes you completely.
     """
-    a = (person_mask * person_alpha)[..., None]
     if person_alpha >= 1.0:
         return frame
-    out = frame.astype(np.float32) * a + plate.astype(np.float32) * (1.0 - a)
-    return out.astype(np.uint8)
+    a = person_mask * np.float32(person_alpha)
+    return cv2.blendLinear(frame, plate, a, 1.0 - a)
 
 
 def _glitch_rows(img, strength, rng, band=12):
@@ -67,11 +66,13 @@ class TeleportEffect:
         mask = _glitch_rows(person_mask, intensity, self.rng)
         out = composite(person, plate, mask, self.person_alpha(now)).astype(np.float32)
 
-        # Energy glow around your silhouette.
-        edge = cv2.GaussianBlur(mask, (31, 31), 0) - cv2.erode(mask, np.ones((9, 9), np.uint8))
-        edge = np.clip(edge, 0, 1)[..., None] * intensity
+        # Energy glow around your silhouette (computed at 1/4 size for speed).
+        h, w = mask.shape
+        small = cv2.resize(mask, (w // 4, h // 4), interpolation=cv2.INTER_AREA)
+        edge = cv2.GaussianBlur(small, (9, 9), 0) - cv2.erode(small, np.ones((3, 3), np.uint8))
+        edge = cv2.resize(np.clip(edge, 0, 1) * intensity, (w, h))
         glow = np.array([255, 230, 120], np.float32)  # BGR: light cyan / blue
-        out += edge * glow
+        out += edge[..., None] * glow
 
         # Quick white flash at the peak of the jump.
         out += 90.0 * max(0.0, intensity - 0.6) / 0.4
